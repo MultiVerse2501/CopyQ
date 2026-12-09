@@ -325,9 +325,14 @@ jobs:
           '@
           $closed = [ArmDesktop]::CloseBlockingWindows()
           Write-Host "Closed $closed window(s)"
+          foreach ($name in @('WWAHost', 'SearchHost', 'SearchApp', 'StartMenuExperienceHost')) {
+            Get-Process $name -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host "Stopping $($_.ProcessName) pid=$($_.Id)"
+              Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+            }
+          }
           Start-Sleep -Seconds 2
           [ArmDesktop]::LogForeground()
-          Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           $global:LASTEXITCODE = 0
 
       - name: Set up GPG for tests
