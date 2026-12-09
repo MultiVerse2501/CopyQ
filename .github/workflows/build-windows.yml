@@ -317,6 +317,8 @@ jobs:
           Write-Host "Closed $closed window(s)"
           Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           $global:LASTEXITCODE = 0
+
+      - name: Set up GPG for tests
         shell: pwsh
         run: |
           $env:PATH = "C:\Program Files\Git\usr\bin;$env:PATH"
