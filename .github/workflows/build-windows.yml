@@ -300,8 +300,9 @@ jobs:
                 GetWindowText(hWnd, title, title.Capacity);
                 string c = cls.ToString();
                 string t = title.ToString();
-                bool dismiss =
-                  (c == "Windows.UI.Core.CoreWindow" && (t == "Microsoft account" || t == "Start"))
+                // Shell UI (Search, Start, the Microsoft account first-logon
+                // page) uses this class and keeps the foreground on windows-11-arm.
+                bool dismiss = c == "Windows.UI.Core.CoreWindow"
                   || t.IndexOf("privacy settings", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (!dismiss) return true;
                 Console.WriteLine("Closing " + c + " / " + t);
@@ -311,10 +312,21 @@ jobs:
               }, IntPtr.Zero);
               return closed;
             }
+            [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+            public static void LogForeground() {
+              var fg = GetForegroundWindow();
+              var cls = new StringBuilder(256);
+              var title = new StringBuilder(512);
+              GetClassName(fg, cls, cls.Capacity);
+              GetWindowText(fg, title, title.Capacity);
+              Console.WriteLine("Foreground " + cls + " / " + title);
+            }
           }
           '@
           $closed = [ArmDesktop]::CloseBlockingWindows()
           Write-Host "Closed $closed window(s)"
+          Start-Sleep -Seconds 2
+          [ArmDesktop]::LogForeground()
           Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           $global:LASTEXITCODE = 0
 
