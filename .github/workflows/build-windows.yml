@@ -274,7 +274,49 @@ jobs:
           path: copyq-${{ steps.version.outputs.version }}-tests
           archive: true
 
-      - name: Set up GPG for tests
+      - name: Dismiss Windows ARM first-logon windows
+        if: matrix.vcvars_arch == 'arm64'
+        shell: pwsh
+        run: |
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Text;
+          using System.Runtime.InteropServices;
+          public static class ArmDesktop {
+            delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+            [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc lpEnumFunc, IntPtr lParam);
+            [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+            [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+            const uint WM_CLOSE = 0x0010;
+            public static int CloseBlockingWindows() {
+              int closed = 0;
+              EnumWindows((hWnd, lParam) => {
+                if (!IsWindowVisible(hWnd)) return true;
+                var cls = new StringBuilder(256);
+                var title = new StringBuilder(512);
+                GetClassName(hWnd, cls, cls.Capacity);
+                GetWindowText(hWnd, title, title.Capacity);
+                string c = cls.ToString();
+                string t = title.ToString();
+                bool dismiss =
+                  (c == "Windows.UI.Core.CoreWindow" && (t == "Microsoft account" || t == "Start"))
+                  || t.IndexOf("privacy settings", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!dismiss) return true;
+                Console.WriteLine("Closing " + c + " / " + t);
+                SendMessage(hWnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                closed++;
+                return true;
+              }, IntPtr.Zero);
+              return closed;
+            }
+          }
+          '@
+          $closed = [ArmDesktop]::CloseBlockingWindows()
+          Write-Host "Closed $closed window(s)"
+          Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          $global:LASTEXITCODE = 0
         shell: pwsh
         run: |
           $env:PATH = "C:\Program Files\Git\usr\bin;$env:PATH"
